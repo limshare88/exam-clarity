@@ -28,6 +28,11 @@ export interface ScienceFormula {
   useWhen: string;
   /** Other names the same formula goes by. */
   aliases?: readonly string[];
+  /**
+   * Whether the exam gives it: true = printed on the exam formula list / given in the exam,
+   * false = must be learned, undefined = not established from official documents.
+   */
+  onSheet?: boolean;
 }
 
 const L = String.raw;
@@ -1115,6 +1120,101 @@ const PHYSICS: ScienceFormula[] = [
     ],
     "Expansion of the universe. 1/H₀ gives an estimate of the age of the universe.",
   ),
+  // Further relationships printed on the IAL list
+  p(
+    "Materials",
+    "stokes' law",
+    L`F = 6\pi\eta r v`,
+    [
+      ["F", "viscous drag", "N"],
+      ["η", "viscosity of the fluid", "Pa s"],
+      ["r", "radius of the sphere", "m"],
+      ["v", "speed", "m s⁻¹"],
+    ],
+    "Drag on a small sphere moving slowly through a fluid, e.g. terminal velocity of a falling ball.",
+  ),
+  p(
+    "Mechanics",
+    "kinetic energy from momentum",
+    L`E_k = \dfrac{p^2}{2m}`,
+    [
+      ["E_k", "kinetic energy", "J"],
+      ["p", "momentum", "kg m s⁻¹"],
+      ["m", "mass", "kg"],
+    ],
+    "Non-relativistic particles when momentum is known, e.g. electrons and de Broglie wavelength questions.",
+  ),
+  p(
+    "Waves",
+    "speed of a transverse wave on a string",
+    L`v = \sqrt{\dfrac{T}{\mu}}`,
+    [
+      ["v", "wave speed", "m s⁻¹"],
+      ["T", "tension", "N"],
+      ["μ", "mass per unit length", "kg m⁻¹"],
+    ],
+    "Waves on a stretched string. Combine with v = fλ for stationary waves.",
+  ),
+  p(
+    "Oscillations",
+    "shm restoring force",
+    L`F = -kx`,
+    [
+      ["F", "restoring force", "N"],
+      ["k", "force constant", "N m⁻¹"],
+      ["x", "displacement", "m"],
+    ],
+    "A force proportional to displacement and directed towards equilibrium gives SHM.",
+    ["simple harmonic motion"],
+  ),
+  p(
+    "Oscillations",
+    "shm velocity and acceleration over time",
+    L`v = -A\omega\sin\omega t,\quad a = -A\omega^2\cos\omega t`,
+    [
+      ["A", "amplitude", "m"],
+      ["ω", "angular frequency", "rad s⁻¹"],
+      ["t", "time", "s"],
+    ],
+    "Values of velocity and acceleration at a given time when x = A cos ωt.",
+    ["simple harmonic motion"],
+  ),
+  p(
+    "Fields",
+    "gravitational field strength (definition)",
+    L`g = \dfrac{F}{m}`,
+    [
+      ["g", "gravitational field strength", "N kg⁻¹"],
+      ["F", "gravitational force", "N"],
+      ["m", "mass", "kg"],
+    ],
+    "Force per unit mass at a point in a gravitational field.",
+  ),
+  p(
+    "Capacitors",
+    "capacitor discharge (logarithmic form)",
+    L`\ln Q = \ln Q_0 - \dfrac{t}{RC}`,
+    [
+      ["Q", "charge", "C"],
+      ["Q₀", "initial charge", "C"],
+      ["R", "resistance", "Ω"],
+      ["C", "capacitance", "F"],
+      ["t", "time", "s"],
+    ],
+    "Plot ln Q (or ln I, ln V) against t: a straight line with gradient −1/RC.",
+    ["capacitor discharge"],
+  ),
+  p(
+    "Nuclear",
+    "rate of radioactive decay",
+    L`\dfrac{\Delta N}{\Delta t} = -\lambda N`,
+    [
+      ["ΔN/Δt", "rate of change of undecayed nuclei", "s⁻¹"],
+      ["λ", "decay constant", "s⁻¹"],
+      ["N", "number of undecayed nuclei"],
+    ],
+    "Decay is random: the rate at which nuclei decay is proportional to the number remaining.",
+  ),
 ];
 
 /* ---------------------------------------------------------------- CHEMISTRY */
@@ -1635,19 +1735,19 @@ const BIOLOGY: ScienceFormula[] = [
       ["n₂", "total caught in second sample"],
       ["m", "marked individuals recaptured"],
     ],
-    "Estimating the size of a mobile animal population.",
+    "Estimating the size of a mobile animal population. Pearson's IAL Biology maths guide says this is not on the specification and includes it only for completeness.",
     ["mark release recapture"],
   ),
   b(
     "Ecology",
     "index of diversity",
-    L`d = \dfrac{N(N-1)}{\sum n(n-1)}`,
+    L`D = \dfrac{N(N-1)}{\sum n(n-1)}`,
     [
-      ["d", "Simpson's index of diversity"],
+      ["D", "index of diversity"],
       ["N", "total number of organisms"],
       ["n", "number of individuals of each species"],
     ],
-    "Biodiversity of a habitat. A higher value means greater diversity. Check which form your spec uses.",
+    "Biodiversity of a habitat. A higher value means greater diversity. This is the form in Pearson's IAL Biology maths guide.",
     ["simpson's index", "simpson's diversity index"],
   ),
   b(
@@ -1709,14 +1809,13 @@ const BIOLOGY: ScienceFormula[] = [
   b(
     "Statistics",
     "standard deviation",
-    L`s = \sqrt{\dfrac{\sum (x - \bar{x})^2}{n-1}}`,
+    L`s = \sqrt{\dfrac{\sum x^2 - \dfrac{(\sum x)^2}{n}}{n-1}}`,
     [
       ["s", "sample standard deviation"],
       ["x", "each value"],
-      ["x̄", "mean"],
       ["n", "sample size"],
     ],
-    "Spread of data around the mean. Overlapping ±1 SD suggests no clear difference.",
+    "Spread of data around the mean. Overlapping ±1 SD suggests no clear difference. Same value as √(Σ(x − x̄)² / (n − 1)).",
   ),
   b(
     "Statistics",
@@ -1756,7 +1855,45 @@ const BIOLOGY: ScienceFormula[] = [
 
 /* ------------------------------------------------------------------- EXPORT */
 
-export const SCIENCE_FORMULAS: readonly ScienceFormula[] = [...PHYSICS, ...CHEMISTRY, ...BIOLOGY];
+/**
+ * Not printed on the Pearson IAL Physics "List of data, formulae and relationships"
+ * (checked against the 2018-spec paper booklet), so these must be learned.
+ */
+const PHYSICS_NOT_ON_SHEET = new Set([
+  "pressure",
+  "conservation of momentum",
+  "emf and internal resistance",
+  "potential divider",
+  "young's double slit",
+  "stationary wave on a string",
+  "shm maximum speed",
+  "shm speed at displacement x",
+  "orbital speed",
+  "kepler's third law",
+  "capacitor charging",
+  "time constant",
+  "magnetic flux",
+  "transformer equation",
+  "ideal gas equation (moles)",
+  "nuclear radius",
+  "shm displacement",
+  "shm defining equation",
+]);
+/** Biology formulas Pearson says are provided in the exam (IAL Biology maths guide). */
+const BIOLOGY_ON_SHEET = ["chi", "t-test", "t test", "spearman", "standard deviation"];
+
+const withSheetFlag = (f: ScienceFormula): ScienceFormula => {
+  const n = f.name.toLowerCase();
+  if (f.subject === "chemistry") return { ...f, onSheet: false };
+  if (f.subject === "physics") return { ...f, onSheet: !PHYSICS_NOT_ON_SHEET.has(n) };
+  return { ...f, onSheet: BIOLOGY_ON_SHEET.some((k) => n.includes(k)) };
+};
+
+export const SCIENCE_FORMULAS: readonly ScienceFormula[] = [
+  ...PHYSICS,
+  ...CHEMISTRY,
+  ...BIOLOGY,
+].map(withSheetFlag);
 
 export const SUBJECT_LABELS: Record<Subject, string> = {
   physics: "Physics",
