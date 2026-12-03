@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { subjectStrategyRule } from "@/lib/subjects";
 import { normalizePaperLabel } from "@/lib/paper";
+import { SCIENCE_FORMULAS, type Subject as ScienceSubject } from "@/lib/scienceFormulas";
 import type { ExamSchematicData, SchematicKind } from "@/components/ExamSchematic";
 
 // All AI calls in this file now go directly to the app's own provider keys -- the shared
@@ -610,6 +611,36 @@ export type CoachPartFeedback = {
   similar_questions: SimilarQuestion[];
 };
 
+
+/** The science subject (physics / chemistry / biology) a subject name refers to, or null for
+ * Maths, English and anything else the formula bank does not cover. */
+function scienceSubjectOf(subject: string): ScienceSubject | null {
+  const s = subject.toLowerCase();
+  if (/physics/.test(s)) return "physics";
+  if (/chemistry/.test(s)) return "chemistry";
+  if (/biology/.test(s)) return "biology";
+  return null;
+}
+
+/** Standard formula names for one science subject, for keeping question tags consistent. */
+function bankNames(subject: string): string[] {
+  const sci = scienceSubjectOf(subject);
+  return sci ? SCIENCE_FORMULAS.filter((f) => f.subject === sci).map((f) => f.name) : [];
+}
+
+/** Prompt block listing the subject's reference formulas, so the coach quotes the standard
+ * form instead of recalling one from memory. Empty for subjects without a bank. */
+function referenceFormulasBrief(subject: string): string {
+  const sci = scienceSubjectOf(subject);
+  if (!sci) return "";
+  const lines = SCIENCE_FORMULAS.filter((f) => f.subject === sci).map((f) => `- ${f.name}: $${f.latex}$ (${f.useWhen})`);
+  return `
+REFERENCE FORMULAS for ${subject} (standard forms; not necessarily exhaustive):
+${lines.join("\n")}
+When this part needs one of these, write correct_choice using exactly the LaTeX given here, and use the name given here as its formula_tag. If the question needs a formula that is not listed, write it yourself in the same style. If the official marking scheme states a different form, follow the scheme. Never force a listed formula onto a question it does not fit.
+`;
+}
+
 /** Canonical form of a formula tag so "Cosine Rule." and "cosine rule" match. */
 function normalizeTag(value: unknown): string {
   return String(value ?? "")
@@ -737,7 +768,7 @@ Return JSON: {"items": [{"id": "<copy the given id>", "formulas": ["..."]}]} wit
 Rules for "formulas":
 - 1 to 4 short lowercase names, each the standard textbook name, e.g. "cosine rule", "chain rule", "quadratic formula", "integration by parts", "suvat equations", "conservation of momentum", "ideal gas equation", "binomial expansion".
 - Name the specific tool, never a whole topic ("product rule", not "differentiation"), and never a step ("substitute values").
-- ALWAYS reuse a name from this existing list when it means the same thing, spelled exactly as listed: ${vocab.length ? vocab.join("; ") : "(list is empty)"}.
+- ALWAYS reuse a name from this existing list when it means the same thing, spelled exactly as listed: ${vocab.length ? vocab.join("; ") : "(list is empty)"}.${bankNames(data.subject).length ? `\n- Standard names for ${data.subject} (use one of these, spelled exactly, whenever it fits and the list above has no match): ${bankNames(data.subject).join("; ")}.` : ""}
 - When a question needs no named formula or rule, return an empty array.`,
       batch
         .map((row) => `id: ${row.id}\nquestion: ${row.question_text.slice(0, 1500)}`)
@@ -891,7 +922,7 @@ FORMULA EXPLANATION — for every sub-question, explain the formula, rule or tec
 - correct_choice: the formula, rule or technique this part needs. Write any formula as inline LaTeX in single dollar signs, e.g. "cosine rule: $a^2 = b^2 + c^2 - 2bc\\cos A$".
 - why_it_fits: 1-2 plain sentences naming the clue in the question that tells you to use it (what is given and what is asked) and why it works. When verdict is "right", confirm why her choice works so she can spot it again.
 Base this on the marking scheme when one is supplied. Never invent a formula the question does not need.
-formula_tags: 1-3 short lowercase standard names of the formulas or rules THIS part needs (e.g. "cosine rule", "chain rule"). Reuse a name from this list whenever it means the same thing, spelled exactly as listed: ${vocab.length ? vocab.join("; ") : "(list is empty — use the standard textbook name)"}.
+formula_tags: 1-3 short lowercase standard names of the formulas or rules THIS part needs (e.g. "cosine rule", "chain rule"). Reuse a name from this list whenever it means the same thing, spelled exactly as listed: ${vocab.length ? vocab.join("; ") : "(list is empty — use the standard textbook name)"}.${referenceFormulasBrief(subject)}
 ${
   schemeBrief
     ? `MANDATORY MARK SCHEME CALIBRATION. The official uploaded marking scheme for this paper is supplied at the end of the user message. It overrides your own expectations.
