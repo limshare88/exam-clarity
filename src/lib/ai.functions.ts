@@ -54,6 +54,17 @@ function parseJsonLoose(text: string): Record<string, unknown> {
   return { raw: text };
 }
 
+/** Logs a finished AI call's token usage so the admin page can estimate remaining credit.
+ * Server-only (dynamic import keeps it out of the client bundle) and never throws. */
+async function trackUsage(provider: "gemini" | "anthropic" | "openai", model: string, inputTokens: number, outputTokens: number) {
+  try {
+    const { recordUsage } = await import("@/lib/usage.server");
+    await recordUsage(provider, model, inputTokens, outputTokens);
+  } catch {
+    // tracking must never break an AI call
+  }
+}
+
 async function callClaude(system: string, user: string): Promise<Record<string, unknown>> {
   const key = process.env["ANTHROPIC_API_KEY"];
   if (!key) throw new Error("The English coach is not configured yet (missing ANTHROPIC_API_KEY).");
@@ -84,10 +95,12 @@ async function callClaude(system: string, user: string): Promise<Record<string, 
     const text = await res.text();
     if (res.status === 429) throw new Error("The helper is busy right now. Please try again in a moment.");
     if (res.status === 401) throw new Error("The English coach's API key was rejected. Check ANTHROPIC_API_KEY.");
+    if (/credit balance is too low/i.test(text)) throw new Error("Anthropic credit has run out. Top up at console.anthropic.com, then try again.");
     throw new Error(`Claude request failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const json = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
+  const json = (await res.json()) as { content?: Array<{ type: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };
+  await trackUsage("anthropic", CLAUDE_MODEL, json.usage?.input_tokens ?? 0, json.usage?.output_tokens ?? 0);
   const textBlock = json.content?.find((b) => b.type === "text")?.text ?? "{}";
   return parseJsonLoose(textBlock);
 }
@@ -114,6 +127,7 @@ async function callOpenAI(system: string, user: string): Promise<Record<string, 
       }),
     });
     if (res.ok || (res.status !== 429 && res.status < 500)) break;
+    if (res.status === 429 && /insufficient_quota/i.test(await res.clone().text())) break;
     const retryAfter = Number(res.headers.get("Retry-After") ?? 0);
     await new Promise((resolve) => setTimeout(resolve, Math.max(retryAfter * 1000, 800 * 2 ** attempt)));
   }
@@ -121,12 +135,14 @@ async function callOpenAI(system: string, user: string): Promise<Record<string, 
   if (!res) throw new Error("The AI helper could not start.");
   if (!res.ok) {
     const text = await res.text();
+    if (/insufficient_quota/i.test(text)) throw new Error("OpenAI credit has run out. Top up at platform.openai.com, then try again.");
     if (res.status === 429) throw new Error("The helper is busy right now. Please try again in a moment.");
     if (res.status === 401) throw new Error("The coach's API key was rejected. Check OPENAI_API_KEY.");
     throw new Error(`OpenAI request failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  await trackUsage("openai", OPENAI_MODEL, json.usage?.prompt_tokens ?? 0, json.usage?.completion_tokens ?? 0);
   const responseContent = json.choices?.[0]?.message?.content ?? "{}";
   try {
     return JSON.parse(responseContent) as Record<string, unknown>;
@@ -185,6 +201,7 @@ async function callGemini(system: string, user: string, media?: MediaInput): Pro
   if (!res) throw new Error("The AI helper could not start.");
   if (!res.ok) {
     const text = await res.text();
+    if (res.status === 402) throw new Error("Gemini credit has run out. Top up in AI Studio (ai.studio/projects), then try again.");
     if (res.status === 429) throw new Error("The helper is busy right now. Please try again in a moment.");
     if (res.status === 400 || res.status === 403) {
       throw new Error("The AI helper's API key was rejected. Check GEMINI_API_KEY.");
@@ -194,7 +211,15 @@ async function callGemini(system: string, user: string, media?: MediaInput): Pro
 
   const json = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   };
+  // Thinking tokens are billed as output.
+  await trackUsage(
+    "gemini",
+    GEMINI_MODEL,
+    json.usageMetadata?.promptTokenCount ?? 0,
+    (json.usageMetadata?.candidatesTokenCount ?? 0) + (json.usageMetadata?.thoughtsTokenCount ?? 0),
+  );
   const textBlock = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "{}";
   return parseJsonLoose(textBlock);
 }

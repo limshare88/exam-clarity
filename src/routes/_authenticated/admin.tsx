@@ -34,6 +34,8 @@ import { ChevronDown, FileSearch, Trash2 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cleanPaperLabel, normalizePaperLabel } from "@/lib/paper";
 import { fetchAllRows } from "@/lib/fetch-all";
+import { CreditBanner } from "@/components/CreditBanner";
+import { CreditPanel } from "@/components/CreditPanel";
 
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -538,6 +540,7 @@ function Admin() {
 
   return (
     <AppShell title="Parent & teacher panel" subtitle="Upload papers and manage stored data">
+      <CreditBanner audience="owner" />
       <section className="surface-card space-y-4 p-5">
         <h2 className="text-xl font-bold">📄 Add exam questions</h2>
 
@@ -895,6 +898,7 @@ function Admin() {
           )}
         </DialogContent>
       </Dialog>
+    <CreditPanel />
     </AppShell>
   );
 }

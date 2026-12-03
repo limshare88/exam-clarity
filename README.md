@@ -66,3 +66,13 @@ psql --single-transaction --variable ON_ERROR_STOP=1 \
   --command 'SET session_replication_role = replica' \
   --file data.sql --dbname "postgresql://…"
 ```
+
+## AI credit tracker
+
+The admin page has an **AI credit** box and a warning banner (the student dashboard shows a shorter version). Gemini, Anthropic and OpenAI don't let an app read the real prepaid balance, so the app logs the token usage of every AI call, converts it to money using the prices in `src/lib/credits.ts`, and subtracts it from the balance you last typed in. Treat the figure as an estimate ("about RM8 left"); type the real balance from the provider's dashboard after every top-up, which also restarts the estimate.
+
+**One-time setup:** run `supabase/migrations/20261203000000_api_credit_tracker.sql` in the Supabase SQL Editor. It creates the tables and starts the balances at Gemini RM49.82, Anthropic $4.81, OpenAI $4.32.
+
+**Prices** (USD per 1M tokens, checked 3 Dec 2026): Gemini 3.8 Flash $0.75 in / $3.75 out, doubling to $1.50 / $7.50 on 1 Jan 2027 (handled automatically); Claude Haiku 4.5 $1 / $5; gpt-5.4-mini $0.75 / $4.50. If a model is changed in `ai.functions.ts`, update `priceFor` in `credits.ts` too.
+
+**Optional email alert:** create a free account at resend.com, make an API key, and add it in Vercel as `RESEND_API_KEY`, then redeploy. Enter the email address on the admin page ("Email me when credit is low") and use "Send test email". With Resend's default sender, mail can only go to the address the Resend account was registered with. One email is sent per low-credit episode; typing in a new balance re-arms it.

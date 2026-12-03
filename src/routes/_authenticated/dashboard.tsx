@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
+import { CreditBanner } from "@/components/CreditBanner";
 import { AppShell } from "@/components/AppShell";
 import { Mascot } from "@/components/Mascot";
 import { SHOP_ITEMS } from "@/lib/subjects";
@@ -144,6 +145,7 @@ function Dashboard() {
         </div>
       }
     >
+      <CreditBanner audience="student" />
       <section className="surface-card space-y-4 p-4">
         <Mascot
           character={profile?.active_mascot}
