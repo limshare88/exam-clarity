@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
@@ -125,7 +125,38 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** After a new deploy, a tab that was already open still points at the old hashed files, which
+ * no longer exist ("Failed to fetch dynamically imported module"). Reload once to pick up the
+ * new version. The sessionStorage flag stops a reload loop if the file is genuinely missing. */
+function useReloadOnStaleChunk() {
+  useEffect(() => {
+    const onError = (event: Event) => {
+      try {
+        if (sessionStorage.getItem("stale-chunk-reload")) return;
+        sessionStorage.setItem("stale-chunk-reload", "1");
+      } catch {
+        return;
+      }
+      event.preventDefault();
+      window.location.reload();
+    };
+    window.addEventListener("vite:preloadError", onError);
+    const clear = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem("stale-chunk-reload");
+      } catch {
+        // ignore
+      }
+    }, 10_000);
+    return () => {
+      window.removeEventListener("vite:preloadError", onError);
+      window.clearTimeout(clear);
+    };
+  }, []);
+}
+
 function RootComponent() {
+  useReloadOnStaleChunk();
   const { queryClient } = Route.useRouteContext();
 
   return (
