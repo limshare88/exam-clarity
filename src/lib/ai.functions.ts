@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { subjectStrategyRule } from "@/lib/subjects";
-import { normalizePaperLabel } from "@/lib/paper";
+import { normalizePaperLabel, findMarkScheme } from "@/lib/paper";
 import { SCIENCE_FORMULAS, type Subject as ScienceSubject } from "@/lib/scienceFormulas";
 import type { ExamSchematicData, SchematicKind } from "@/components/ExamSchematic";
 
@@ -15,13 +15,6 @@ import type { ExamSchematicData, SchematicKind } from "@/components/ExamSchemati
 // (see callGemini below), the same model they already ran on through the gateway.
 const CLAUDE_MODEL = "claude-haiku-4-5-20251001";
 const OPENAI_MODEL = "gpt-5.4-mini";
-
-/** Exam sitting ("jan", "jun", "oct" ...) named in a file name such as "June 2024 MS.pdf".
- * One subject can have several papers in the same year, so the sitting tells them apart. */
-function sittingOf(name: string | null | undefined): string | null {
-  const m = (name ?? "").match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|may|jun(?:e)?|jul(?:y)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i);
-  return m?.[1] ? m[1].slice(0, 3).toLowerCase() : null;
-}
 
 function isEnglishSubject(subject: string): boolean {
   return subject.toLowerCase().includes("english");
@@ -844,31 +837,19 @@ export const coachStrategy = createServerFn({ method: "POST" })
       }
     }
 
-    // STEP 2 — find the marking scheme linked to this exact subject / paper / year.
-    // Fall back to the same subject's scheme only when no exact paper match exists.
+    // STEP 2 — find the marking scheme for this exact paper. No match means no scheme.
     let schemeBrief = "";
-    {
+    if (examYear) {
+      // Narrowed by year in the query, so older uploads are never cut off by a row limit.
       const { data: schemes } = await context.supabase
         .from("mark_schemes")
         .select("scheme_text, entries, paper_type, exam_year, original_name")
         .eq("user_id", context.userId)
         .eq("subject", subject)
-        .order("updated_at", { ascending: false })
-        .limit(25);
+        .eq("exam_year", examYear)
+        .order("updated_at", { ascending: false });
 
-      const list = schemes ?? [];
-      const wantPaper = normalizePaperLabel(paperType);
-      const paperOk = (s: (typeof list)[number]) => !wantPaper || normalizePaperLabel(s.paper_type) === wantPaper;
-      const yearOk = (s: (typeof list)[number]) => !examYear || s.exam_year === examYear;
-      // Several schemes can share a paper and year (Jan / June / Oct), so prefer the one from
-      // the same sitting as the question paper's file name.
-      const wantSitting = sittingOf(sourceFileName);
-      const sittingOk = (s: (typeof list)[number]) => !!wantSitting && sittingOf(s.original_name) === wantSitting;
-      const scheme =
-        list.find((s) => paperOk(s) && yearOk(s) && sittingOk(s)) ??
-        list.find((s) => paperOk(s) && yearOk(s)) ??
-        list.find((s) => (wantPaper && normalizePaperLabel(s.paper_type) === wantPaper) || (examYear && s.exam_year === examYear)) ??
-        list[0];
+      const scheme = findMarkScheme(schemes ?? [], { paperType, examYear, fileName: sourceFileName });
 
       if (scheme) {
         const entries = (Array.isArray(scheme.entries) ? scheme.entries : []) as MarkSchemeEntry[];
@@ -881,8 +862,7 @@ export const coachStrategy = createServerFn({ method: "POST" })
           .slice(0, 24)
           .map((entry) => `${entry.question_number} (${entry.marks} marks): ${entry.answer_points.join(" | ")}`)
           .join("\n");
-        const exact = paperOk(scheme) && yearOk(scheme);
-        schemeBrief = `\n\nOFFICIAL MARKING SCHEME${exact ? " for this exact paper" : " for this subject (closest match)"} (${scheme.original_name ?? "uploaded scheme"}${scheme.paper_type ? `, ${scheme.paper_type}` : ""}${scheme.exam_year ? `, ${scheme.exam_year}` : ""})${relevant.length ? ` — marking points for question ${questionNumber}` : ""}:\n${lines || String(scheme.scheme_text ?? "").slice(0, 4000)}`;
+        schemeBrief = `\n\nOFFICIAL MARKING SCHEME for this exact paper (${scheme.original_name ?? "uploaded scheme"}${scheme.paper_type ? `, ${scheme.paper_type}` : ""}${scheme.exam_year ? `, ${scheme.exam_year}` : ""})${relevant.length ? ` — marking points for question ${questionNumber}` : ""}:\n${lines || String(scheme.scheme_text ?? "").slice(0, 4000)}`;
       }
     }
 
