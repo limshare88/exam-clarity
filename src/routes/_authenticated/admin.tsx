@@ -75,6 +75,13 @@ function Admin() {
   const [busy, setBusy] = useState(false);
   const [duplicateName, setDuplicateName] = useState<string | null>(null);
   const [duplicateKind, setDuplicateKind] = useState<"paper" | "scheme">("paper");
+  const [editing, setEditing] = useState<{
+    kind: "paper" | "scheme";
+    key: string; // file path for a paper, row id for a marking scheme
+    name: string;
+    paper: string;
+    year: string;
+  } | null>(null);
   const extractQuestions = useServerFn(extractExamQuestions);
   const readMarkScheme = useServerFn(extractMarkScheme);
   const tagFormulas = useServerFn(tagQuestionFormulas);
@@ -272,6 +279,25 @@ function Admin() {
     qc.invalidateQueries({ queryKey: ["papers"] });
     qc.invalidateQueries({ queryKey: ["questions"] });
     toast.success(`Removed every question from ${paper.original_name}.`);
+  }
+
+
+  /** Corrects the Paper / Year of a saved file, so a wrong pick does not need a re-upload. */
+  async function saveEdit() {
+    if (!editing) return;
+    const year = Number(editing.year);
+    if (!(year >= 1990 && year <= 2100)) { toast.error("Enter a 4-digit exam year."); return; }
+    const changes = { paper_type: normalizePaperLabel(editing.paper), exam_year: year };
+    const { data, error } =
+      editing.kind === "paper"
+        ? await supabase.from("exam_questions").update(changes).eq("file_path", editing.key).select("id")
+        : await supabase.from("mark_schemes").update(changes).eq("id", editing.key).select("id");
+    if (error) { toast.error(error.message); return; }
+    if (!data?.length) { toast.error("Nothing was changed. Refresh the page and try again."); return; }
+    qc.invalidateQueries({ queryKey: editing.kind === "paper" ? ["papers"] : ["mark-schemes"] });
+    if (editing.kind === "paper") qc.invalidateQueries({ queryKey: ["questions"] });
+    toast.success(`Updated ${editing.name}.`);
+    setEditing(null);
   }
 
 
@@ -656,6 +682,21 @@ function Admin() {
               </Button>
               <Button
                 variant="secondary"
+                onClick={() =>
+                  setEditing({
+                    kind: "paper",
+                    key: paper.file_path,
+                    name: paper.original_name,
+                    paper: paper.paper_type ?? "",
+                    year: String(paper.exam_year ?? ""),
+                  })
+                }
+                className="tap-lg rounded-2xl border-2 border-border text-sm"
+              >
+                ✏️ Edit paper / year
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => deletePaper(paper)}
                 className="tap-lg rounded-2xl border-2 border-border text-sm"
               >
@@ -695,20 +736,65 @@ function Admin() {
                 {(Array.isArray(scheme.entries) ? scheme.entries.length : 0)} marking entries
               </p>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => deleteScheme(scheme.id, scheme.file_path)}
-              className="tap-lg shrink-0 rounded-2xl border-2 border-border text-sm"
-            >
-              <Trash2 className="mr-1 h-4 w-4" />
-              Delete
-            </Button>
+            <div className="flex shrink-0 flex-col gap-2">
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  setEditing({
+                    kind: "scheme",
+                    key: scheme.id,
+                    name: scheme.original_name ?? "Marking scheme",
+                    paper: scheme.paper_type ?? "",
+                    year: String(scheme.exam_year ?? ""),
+                  })
+                }
+                className="tap-lg rounded-2xl border-2 border-border text-sm"
+              >
+                ✏️ Edit
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => deleteScheme(scheme.id, scheme.file_path)}
+                className="tap-lg rounded-2xl border-2 border-border text-sm"
+              >
+                <Trash2 className="mr-1 h-4 w-4" />
+                Delete
+              </Button>
+            </div>
           </div>
           )}
         />
         {!schemes?.length && <p className="text-muted-foreground">No marking schemes uploaded yet.</p>}
       </section>
 
+
+
+      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="rounded-3xl border-2 border-border"
+        >
+          <DialogHeader>
+            <DialogTitle>✏️ Edit paper and year</DialogTitle>
+            <DialogDescription className="[overflow-wrap:anywhere]">{editing?.name}</DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label className="text-base">Paper</Label>
+                <PaperPicker value={editing.paper} onChange={(v) => setEditing((e) => e && { ...e, paper: v })} />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-base">Exam year</Label>
+                <YearPicker value={editing.year} onChange={(v) => setEditing((e) => e && { ...e, year: v })} />
+              </div>
+            </div>
+          )}
+          <Button onClick={saveEdit} className="tap-lg w-full rounded-2xl text-base">
+            Save changes
+          </Button>
+        </DialogContent>
+      </Dialog>
 
 
       <Dialog open={duplicateName !== null} onOpenChange={(o) => !o && setDuplicateName(null)}>
