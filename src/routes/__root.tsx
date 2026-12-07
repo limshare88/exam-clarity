@@ -84,7 +84,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "ExamPulse is a calm, sensory-friendly exam practice app for decoding questions, building strategies and earning rewards.",
       },
       { property: "og:type", content: "website" },
+      // Explicit, full-size OG/Twitter image: without this, link previews (iMessage,
+      // Slack, etc.) fall back to favicon.ico (48×48) and blow it up to the card's
+      // icon size, which is what was showing up blurry. og-image.png is the master
+      // 512×512 app icon flattened onto a solid background (no transparency, since
+      // not every preview renderer composites alpha correctly).
+      { property: "og:image", content: "/og-image.png" },
+      { property: "og:image:width", content: "512" },
+      { property: "og:image:height", content: "512" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-image.png" },
     ],
     links: [
       {
