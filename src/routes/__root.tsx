@@ -155,8 +155,22 @@ function useReloadOnStaleChunk() {
   }, []);
 }
 
+/** Registers the offline/installability service worker (public/sw.js), production
+ * builds only — during `vite dev` a cached response would be easy to mistake for a
+ * bug, so this stays off there and only runs against a real deployed build. */
+function useRegisterServiceWorker() {
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
+      console.error("Service worker registration failed", error);
+    });
+  }, []);
+}
+
 function RootComponent() {
   useReloadOnStaleChunk();
+  useRegisterServiceWorker();
   const { queryClient } = Route.useRouteContext();
 
   return (
