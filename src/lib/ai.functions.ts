@@ -664,18 +664,21 @@ type BankRow = {
   metadata: unknown;
 };
 
+/** `ownerId` limits the bank to one account's own questions (needed before writing to them).
+ * Pass null to read everything this account may see, including papers shared with it. */
 async function readSubjectBank(
   supabase: SupabaseClient<Database>,
-  userId: string,
+  ownerId: string | null,
   subject: string,
 ): Promise<BankRow[]> {
   const rows: BankRow[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
+    let query = supabase
       .from("exam_questions")
       .select("id, question_text, paper_type, exam_year, metadata")
-      .eq("user_id", userId)
-      .eq("subject", subject)
+      .eq("subject", subject);
+    if (ownerId) query = query.eq("user_id", ownerId);
+    const { data } = await query
       .order("created_at", { ascending: true })
       .order("id")
       .range(from, from + 999);
@@ -824,7 +827,6 @@ export const coachStrategy = createServerFn({ method: "POST" })
         .from("exam_questions")
         .select("subject, board, paper_type, exam_year, metadata")
         .eq("id", data.questionId)
-        .eq("user_id", context.userId)
         .maybeSingle();
       if (row) {
         subject = row.subject || subject;
@@ -844,7 +846,6 @@ export const coachStrategy = createServerFn({ method: "POST" })
       const { data: schemes } = await context.supabase
         .from("mark_schemes")
         .select("scheme_text, entries, paper_type, exam_year, original_name")
-        .eq("user_id", context.userId)
         .eq("subject", subject)
         .eq("exam_year", examYear)
         .order("updated_at", { ascending: false });
@@ -869,7 +870,7 @@ export const coachStrategy = createServerFn({ method: "POST" })
 
     // STEP 3 — the subject's question bank, for the formula-name vocabulary and for finding
     // similar questions after the coach replies.
-    const bank = await readSubjectBank(context.supabase, context.userId, subject);
+    const bank = await readSubjectBank(context.supabase, null, subject);
     const vocab = tagVocabulary(bank);
     const ownTags = (data.questionId ? storedTags(bank.find((r) => r.id === data.questionId)?.metadata) : null) ?? [];
 

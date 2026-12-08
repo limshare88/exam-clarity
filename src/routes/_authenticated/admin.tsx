@@ -38,6 +38,13 @@ import { CreditBanner } from "@/components/CreditBanner";
 import { CreditPanel } from "@/components/CreditPanel";
 
 
+/** The signed-in account's id. The upload page manages only its own files: papers shared
+ * with this account are readable for practice but must not be listed here. */
+async function ownUserId(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? "00000000-0000-0000-0000-000000000000";
+}
+
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
     meta: [
@@ -197,6 +204,7 @@ function Admin() {
       const { data } = await supabase
         .from("exam_questions")
         .select("id, subject, question_text, marks, created_at")
+        .eq("user_id", await ownUserId())
         .order("created_at", { ascending: false })
         .limit(50);
       return data ?? [];
@@ -217,10 +225,12 @@ function Admin() {
     queryKey: ["papers"],
     queryFn: async (): Promise<Paper[]> => {
       // No row cap: every saved question is read (in pages) so no uploaded paper drops out.
+      const uid = await ownUserId();
       const data = await fetchAllRows((from, to) =>
         supabase
           .from("exam_questions")
           .select("file_path, subject, exam_year, paper_type, metadata, created_at")
+          .eq("user_id", uid)
           .not("file_path", "is", null)
           .order("created_at", { ascending: false })
           .order("id")
@@ -258,6 +268,7 @@ function Admin() {
       const { data } = await supabase
         .from("mark_schemes")
         .select("id, subject, paper_type, exam_year, original_name, entries, file_path")
+        .eq("user_id", await ownUserId())
         .order("created_at", { ascending: false });
       return data ?? [];
     },
