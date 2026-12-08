@@ -89,11 +89,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // icon size, which is what was showing up blurry. og-image.png is the master
       // 512×512 app icon flattened onto a solid background (no transparency, since
       // not every preview renderer composites alpha correctly).
-      { property: "og:image", content: "/og-image.png" },
+      { property: "og:image", content: "https://exam-clarity-gules.vercel.app/share-image.jpg" },
       { property: "og:image:width", content: "512" },
       { property: "og:image:height", content: "512" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "/og-image.png" },
+      { name: "twitter:image", content: "https://exam-clarity-gules.vercel.app/share-image.jpg" },
     ],
     links: [
       {
