@@ -324,7 +324,8 @@ function Admin() {
     if (file) {
       // Duplicate check before any extraction runs. Two DIFFERENT papers can share one file
       // name (Paper 1 and Paper 2 often do), so the name alone is not enough: it is a duplicate
-      // only when the name AND the Paper AND the Year all match. A Paper or Year left blank
+      // only when the Subject, the name, the Paper AND the Year all match (Biology, Chemistry and
+      // Maths papers from the same session often share one file name). A Paper or Year left blank
       // here counts as "any", so with both blank the file name alone decides.
       const pickedPaper = normalizePaperLabel(paperType);
       const pickedYear = Number(examYear) || null;
@@ -336,6 +337,7 @@ function Admin() {
         .from("exam_questions")
         .select("paper_type, exam_year")
         .eq("user_id", uid)
+        .eq("subject", subject)
         .eq("metadata->>original_name", file.name)
         .limit(1000);
       if ((seen ?? []).some(sameAsPicked)) {
